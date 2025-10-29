@@ -1,0 +1,473 @@
+import React, { useState, useMemo } from 'react';
+// Impor Chart.js dan komponen Bar dari react-chartjs-2
+import { Bar } from 'react-chartjs-2';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend,
+} from 'chart.js';
+
+// Daftarkan komponen Chart.js yang dibutuhkan
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Title,
+  Tooltip,
+  Legend
+);
+
+// Data paket dan fungsi format mata uang didefinisikan di luar komponen
+const packageData = {
+    basic: { name: "Basic", basePrice: 80000, expressSurcharge: 155000, color: 'rgba(59, 130, 246, 0.7)' },
+    standard: { name: "Standard", basePrice: 157500, expressSurcharge: 310000, color: 'rgba(16, 185, 129, 0.7)' },
+    premium: { name: "Premium", basePrice: 235000, expressSurcharge: 465000, color: 'rgba(168, 85, 247, 0.7)' }
+};
+
+const formatCurrency = (value) => {
+    return new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+    }).format(value);
+};
+
+const calculateTotal = (packageName, duration, delivery) => {
+    const data = packageData[packageName];
+    if (!data) return { baseCost: 0, discount: 0, deliveryCost: 0, total: 0 };
+    
+    const durationNum = parseInt(duration) || 0;
+    const baseCost = data.basePrice * durationNum;
+    const discountableGroups = Math.floor(durationNum / 5);
+    const discount = discountableGroups * data.basePrice;
+    const deliveryCost = (delivery === 'express') ? data.expressSurcharge : 0;
+    const total = baseCost - discount + deliveryCost;
+    
+    return { baseCost, discount, deliveryCost, total };
+};
+
+// Komponen App utama
+export default function App() {
+    // 1. State Management
+    const [duration, setDuration] = useState(1);
+    const [delivery, setDelivery] = useState("standard");
+    const [selectedPackage, setSelectedPackage] = useState(null);
+
+    // 2. Memoized Calculations
+    const allPackageCosts = useMemo(() => {
+        return {
+            basic: calculateTotal('basic', duration, delivery),
+            standard: calculateTotal('standard', duration, delivery),
+            premium: calculateTotal('premium', duration, delivery)
+        };
+    }, [duration, delivery]);
+
+    const selectedCosts = useMemo(() => {
+        if (!selectedPackage) {
+            return { baseCost: 0, discount: 0, deliveryCost: 0, total: 0 };
+        }
+        return allPackageCosts[selectedPackage];
+    }, [selectedPackage, allPackageCosts]);
+
+    // 3. Chart.js Data & Options (untuk react-chartjs-2)
+    const chartData = {
+        labels: ['Basic', 'Standard', 'Premium'],
+        datasets: [{
+            label: 'Total Biaya',
+            data: [
+                allPackageCosts.basic.total,
+                allPackageCosts.standard.total,
+                allPackageCosts.premium.total
+            ],
+            backgroundColor: [
+                packageData.basic.color,
+                packageData.standard.color,
+                packageData.premium.color
+            ],
+            borderColor: [
+                packageData.basic.color.replace('0.7', '1'),
+                packageData.standard.color.replace('0.7', '1'),
+                packageData.premium.color.replace('0.7', '1')
+            ],
+            borderWidth: 1
+        }]
+    };
+
+    const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                callbacks: {
+                    label: (context) => {
+                        let label = context.dataset.label || '';
+                        if (label) label += ': ';
+                        if (context.parsed.y !== null) {
+                            label += formatCurrency(context.parsed.y);
+                        }
+                        return label;
+                    }
+                }
+            }
+        },
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: {
+                    callback: (value) => formatCurrency(value)
+                }
+            }
+        }
+    };
+
+
+    // 4. Event Handlers
+    const handleDurationChange = (e) => {
+        const value = parseInt(e.target.value) || 0;
+        setDuration(Math.max(1, value)); // Pastikan minimal 1
+    };
+    
+    // 5. Render JSX
+    return (
+        <>
+            <style>{`
+                .chart-container {
+                    position: relative;
+                    width: 100%;
+                    max-width: 700px;
+                    margin-left: auto;
+                    margin-right: auto;
+                    height: 300px;
+                    max-height: 400px;
+                }
+                @media (min-width: 768px) {
+                    .chart-container {
+                        height: 350px;
+                    }
+                }
+                .package-card.selected {
+                    border-color: #3b82f6;
+                    box-shadow: 0 0 0 2px #3b82f6;
+                    transform: scale(1.02);
+                }
+                .package-card {
+                    transition: all 0.2s ease-in-out;
+                }
+                .delivery-label.selected {
+                    border-color: #3b82f6;
+                    background-color: #eff6ff;
+                }
+            `}</style>
+
+            <main className="container mx-auto max-w-6xl p-4 md:p-8 text-gray-900 font-sans leading-relaxed">
+                
+                <header className="text-center mb-10">
+                    <h1 className="text-3xl md:text-4xl font-bold text-gray-800 mb-2">
+                        Kalkulator Harga Layanan Audio
+                    </h1>
+                    <p className="text-lg text-gray-600">
+                        Konfigurasikan proyek Anda untuk mendapatkan estimasi biaya instan.
+                    </p>
+                </header>
+
+                <section className="bg-white p-6 md:p-8 rounded-xl shadow-lg mb-8">
+                    
+                    <h2 className="text-2xl font-semibold mb-6 text-gray-700 border-b pb-3">
+                        1. Konfigurasi Proyek Anda
+                    </h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                        <div>
+                            <label htmlFor="durationInput" className="block text-sm font-medium text-gray-700 mb-2">
+                                Durasi Audio (dalam menit)
+                            </label>
+                            <input
+                                type="number"
+                                id="durationInput"
+                                min="1"
+                                value={duration}
+                                onChange={handleDurationChange}
+                                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                            />
+                        </div>
+                        
+                        <fieldset>
+                            <legend className="block text-sm font-medium text-gray-700 mb-2">
+                                Waktu Pengerjaan
+                            </legend>
+                            <div className="flex space-x-4">
+                                <div className="flex-1">
+                                    <input
+                                        type="radio"
+                                        id="deliveryStandard"
+                                        name="deliveryTime"
+                                        value="standard"
+                                        checked={delivery === "standard"}
+                                        onChange={(e) => setDelivery(e.target.value)}
+                                        className="hidden"
+                                    />
+                                    <label
+                                        htmlFor="deliveryStandard"
+                                        className={`delivery-label block w-full p-3 border rounded-lg text-center cursor-pointer ${
+                                            delivery === 'standard' ? 'selected' : 'border-gray-300'
+                                        }`}
+                                    >
+                                        Standar (2 Hari)
+                                    </label>
+                                </div>
+                                <div className="flex-1">
+                                    <input
+                                        type="radio"
+                                        id="deliveryExpress"
+                                        name="deliveryTime"
+                                        value="express"
+                                        checked={delivery === "express"}
+                                        onChange={(e) => setDelivery(e.target.value)}
+                                        className="hidden"
+                                    />
+                                    <label
+                                        htmlFor="deliveryExpress"
+                                        className={`delivery-label block w-full p-3 border rounded-lg text-center cursor-pointer ${
+                                            delivery === 'express' ? 'selected' : 'border-gray-300'
+                                        }`}
+                                    >
+                                        Express (1 Hari)
+                                    </label>
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <h2 className="text-2xl font-semibold mb-6 text-gray-700 border-b pb-3">
+                        2. Pilih Paket Anda
+                    </h2>
+                    <p className="text-gray-600 mb-6">
+                        Klik pada salah satu paket di bawah ini untuk menghitung total biaya berdasarkan konfigurasi Anda.
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        {/* Kartu Paket Basic */}
+                        <div
+                            className={`package-card border-2 p-6 rounded-lg cursor-pointer hover:shadow-md ${
+                                selectedPackage === 'basic' ? 'selected' : 'border-gray-200'
+                            }`}
+                            data-package="basic"
+                            onClick={() => setSelectedPackage('basic')}
+                        >
+                            <h3 className="text-xl font-bold text-blue-600 mb-2">Basic</h3>
+                            <p className="text-3xl font-bold mb-3">{formatCurrency(packageData.basic.basePrice)}<span className="text-base font-normal text-gray-600"> /menit</span></p>
+                            <p className="text-sm font-semibold text-gray-700 italic mb-2">NICE & EASY</p>
+                            <p className="text-sm text-gray-600">
+                                Remove background noise and ambient sounds from your recordings. Optimal for smaller projects.
+                            </p>
+                        </div>
+                        
+                        {/* Kartu Paket Standard */}
+                        <div
+                            className={`package-card border-2 p-6 rounded-lg cursor-pointer hover:shadow-md ${
+                                selectedPackage === 'standard' ? 'selected' : 'border-gray-200'
+                            }`}
+                            data-package="standard"
+                            onClick={() => setSelectedPackage('standard')}
+                        >
+                            <h3 className="text-xl font-bold text-green-600 mb-2">Standard</h3>
+                            <p className="text-3xl font-bold mb-3">{formatCurrency(packageData.standard.basePrice)}<span className="text-base font-normal text-gray-600"> /menit</span></p>
+                            <p className="text-sm font-semibold text-gray-700 italic mb-2">ADVANCED ENHANCEMENT</p>
+                            <p className="text-sm text-gray-600">
+                                Basic Package + an overall edit mix that's guaranteed to give the voice more presence and clarity.
+                            </p>
+                        </div>
+
+                        {/* Kartu Paket Premium */}
+                        <div
+                            className={`package-card border-2 p-6 rounded-lg cursor-pointer hover:shadow-md ${
+                                selectedPackage === 'premium' ? 'selected' : 'border-gray-200'
+                            }`}
+                            data-package="premium"
+                            onClick={() => setSelectedPackage('premium')}
+                        >
+                            <h3 className="text-xl font-bold text-purple-600 mb-2">Premium</h3>
+                            <p className="text-3xl font-bold mb-3">{formatCurrency(packageData.premium.basePrice)}<span className="text-base font-normal text-gray-600"> /menit</span></p>
+                            <p className="text-sm font-semibold text-gray-700 italic mb-2">PROFESSIONAL EDITING</p>
+                            <p className="text-sm text-gray-600">
+                                Our all-inclusive package. It includes professional voice editing with additional loudness mastering.
+                            </p>
+                        </div>
+                    </div>
+                </section>
+
+                <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+                    
+                    <section className="lg:col-span-2 bg-white p-6 md:p-8 rounded-xl shadow-lg">
+                        <h2 className="text-2xl font-semibold mb-6 text-gray-700 border-b pb-3">
+                            3. Ringkasan Biaya
+                        </h2>
+                        <div id="summarySection" className="space-y-4">
+                            <div className="flex justify-between items-center">
+                                <span className="font-medium text-gray-600">Paket Dipilih:</span>
+                                <span id="summaryPackage" className="font-bold text-lg text-gray-800">
+                                    {selectedPackage ? packageData[selectedPackage].name : '-'}
+                                </span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span className="font-medium text-gray-600">Biaya Dasar:</span>
+                                <span id="summaryBaseCost" className="font-medium text-gray-800">
+                                    {formatCurrency(selectedCosts.baseCost)}
+                                </span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span className="font-medium text-gray-600">Diskon (Beli 4, Gratis 1):</span>
+                                <span id="summaryDiscount" className="font-medium text-green-600">
+                                    - {formatCurrency(selectedCosts.discount)}
+                                </span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span className="font-medium text-gray-600">Biaya Pengerjaan Express:</span>
+                                <span id="summaryExpressCost" className="font-medium text-gray-800">
+                                    {formatCurrency(selectedCosts.deliveryCost)}
+                                </span>
+                            </div>
+                            <hr className="my-4" />
+                            <div className="flex justify-between items-center">
+                                <span className="font-bold text-xl text-gray-800">Total Biaya:</span>
+                                <span id="summaryTotal" className="font-bold text-2xl text-blue-600">
+                                    {formatCurrency(selectedCosts.total)}
+                                </span>
+                            </div>
+                            
+                            {!selectedPackage && (
+                                <p id="summaryError" className="text-center text-gray-500 pt-4">
+                                    Pilih paket untuk melihat rincian biaya.
+                                </p>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="lg:col-span-3 bg-white p-6 md:p-8 rounded-xl shadow-lg">
+                        <h2 className="text-2xl font-semibold mb-6 text-gray-700 border-b pb-3">
+                            Perbandingan Biaya Visual
+                        </h2>
+                        <p className="text-gray-600 mb-6 text-sm">
+                            Bagan ini membandingkan total biaya (termasuk diskon dan biaya pengerjaan) untuk setiap paket berdasarkan konfigurasi Anda.
+                        </p>
+                        <div className="chart-container">
+                            {/* Ganti canvas dengan komponen Bar */}
+                            <Bar options={chartOptions} data={chartData} />
+                        </div>
+                    </section>
+                </div>
+
+                <section className="bg-white p-6 md:p-8 rounded-xl shadow-lg mt-8">
+                    <h2 className="text-2xl font-semibold mb-6 text-gray-700 border-b pb-3">
+                        Detail Perbandingan Fitur
+                    </h2>
+                    <p className="text-gray-600 mb-6">
+                        Gunakan tabel ini untuk melihat perbandingan fitur lengkap antar paket.
+                    </p>
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                                <tr>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fitur</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Basic</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Standard</th>
+                                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Premium</th>
+                                </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Paket</td>
+                                    <td className="px-6 py-4 text-gray-700"><b>{formatCurrency(packageData.basic.basePrice)}</b><br /><i className="text-sm">NICE & EASY</i></td>
+                                    <td className="px-6 py-4 text-gray-700"><b>{formatCurrency(packageData.standard.basePrice)}</b><br /><i className="text-sm">ADVANCED ENHANCEMENT</i></td>
+                                    <td className="px-6 py-4 text-gray-700"><b>{formatCurrency(packageData.premium.basePrice)}</b><br /><i className="text-sm">PROFESSIONAL EDITING</i></td>
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Deskripsi</td>
+                                    <td className="px-6 py-4 text-sm text-gray-600">Remove background noise and ambient sounds...</td>
+                                    <td className="px-6 py-4 text-sm text-gray-600">Basic Package + an overall edit mix...</td>
+                                    <td className="px-6 py-4 text-sm text-gray-600">Our all-inclusive package. It includes professional voice...</td>
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Video Sync</td>
+                                    <td className="px-6 py-4 text-center text-green-500 text-xl">✔</td>
+                                    <td className="px-6 py-4 text-center text-green-500 text-xl">✔</td>
+                                    <td className="px-6 py-4 text-center text-green-500 text-xl">✔</td>
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Jumlah Audio Track</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">1</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">1</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">1</td>
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Revisi</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">2</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">2</td>
+                                    <td className="px-6 py-4 text-center text-gray-700">2</td>
+                                EOD
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Waktu Pengerjaan</td>
+                                    <td className="px-6 py-4 text-gray-700">2 hari<br />1 hari (+{formatCurrency(packageData.basic.expressSurcharge)})</td>
+                                    <td className="px-6 py-4 text-gray-700">2 hari<br />1 hari (+{formatCurrency(packageData.standard.expressSurcharge)})</td>
+                                    <td className="px-6 py-4 text-gray-700">2 hari<br />1 hari (+{formatCurrency(packageData.premium.expressSurcharge)})</td>
+                                </tr>
+                                <tr>
+                                    <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-800">Diskon Menit</td>
+                                    <td className="px-6 py-4 text-sm text-green-600">Beli 4, Gratis 1<br />(Hemat {formatCurrency(packageData.basic.basePrice)})</td>
+                                    <td className="px-6 py-4 text-sm text-green-600">Beli 4, Gratis 1<br />(Hemat {formatCurrency(packageData.standard.basePrice)})</td>
+                                    <td className="px-6 py-4 text-sm text-green-600">Beli 4, Gratis 1<br />(Hemat {formatCurrency(packageData.premium.basePrice)})</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section className="bg-white p-6 md:p-8 rounded-xl shadow-lg mt-8">
+                    <div className="text-center">
+                        <h2 className="text-2xl font-semibold mb-4 text-gray-700">
+                            Kontak & Konsultasi
+                        </h2>
+                        <p className="text-gray-600 mb-6">
+                            Punya pertanyaan lebih lanjut atau butuh konsultasi proyek?
+                            <br />
+                            Hubungi saya: 
+                            <span className="block font-bold text-lg text-gray-800 mt-1">Daniel Christiano Rama</span>
+                        </p>
+                        <div className="flex flex-col sm:flex-row justify-center gap-4">
+                            <a
+                                href="http://wa.me/+6287808089136"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center justify-center px-6 py-3 border border-transparent text-base font-medium rounded-lg text-white bg-green-500 hover:bg-green-600 shadow-md transition-colors duration-200"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" className="mr-2" viewBox="0 0 16 16">
+                                    <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.627-2.96 6.58-6.592 6.58z"/>
+                                    <path d="M11.882 9.183c-.197-.099-1.17-.578-1.353-.646-.182-.068-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/>
+                                </svg>
+                                WhatsApp
+                            </a>
+                            
+                            <a
+                                href="mailto:rcleinad@gmail.com"
+                                className="inline-flex items-center justify-center px-6 py-3 border border-transparent text-base font-medium rounded-lg text-white bg-blue-500 hover:bg-blue-600 shadow-md transition-colors duration-200"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" className="mr-2" viewBox="0 0 16 16">
+                                   <path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4Zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1H2Zm13 2.383-4.708 2.825L15 11.105V6.383Zm-.034 6.876-5.64-3.385L8 10.07l-1.326-.798-5.64 3.385A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741ZM1 11.105 5.708 7.825 1 6.383v4.722Z"/>
+                                </svg>
+                                Email
+                            </a>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </>
+    );
+}

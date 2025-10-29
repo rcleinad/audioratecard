@@ -1,0 +1,10 @@
+/* Perintah untuk Tailwind */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Pastikan body mengisi tinggi layar */
+body, #root {
+  min-height: 100vh;
+  background-color: #f3f4f6; /* bg-gray-100 */
+}
